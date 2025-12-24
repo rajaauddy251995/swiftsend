@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SwiftSend</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root{
+      --bg:#0f172a;
+      --card:#111827;
+      --accent:#22c55e;
+      --text:#e5e7eb;
+      --muted:#9ca3af;
+    }
+
+    *{box-sizing:border-box;font-family:'Poppins',sans-serif;}
+
+    body{
+      margin:0;
+      background:linear-gradient(160deg,#020617,#0f172a);
+      color:var(--text);
+      min-height:100vh;
+      overflow:hidden;
+    }
+
+    .page{
+      display:none;
+      min-height:100vh;
+      align-items:center;
+      justify-content:center;
+      padding:16px;
+    }
+
+    .page.active{
+      display:flex;
+      animation:fadeIn .5s ease;
+    }
+
+    @keyframes fadeIn{
+      from{opacity:0;transform:translateY(10px);}
+      to{opacity:1;}
+    }
+
+    .card{
+      background:rgba(17,24,39,.9);
+      backdrop-filter:blur(10px);
+      border-radius:20px;
+      box-shadow:0 20px 40px rgba(0,0,0,.4);
+      width:100%;
+      max-width:420px;
+      padding:20px;
+    }
+
+    h1,h2{margin:0 0 12px;}
+    h1{text-align:center;font-size:2.2rem;}
+    h2{font-size:1.4rem;}
+
+    p{color:var(--muted);font-size:.9rem;}
+
+    button{
+      width:100%;
+      padding:14px;
+      border:none;
+      border-radius:14px;
+      background:linear-gradient(135deg,#22c55e,#16a34a);
+      color:#052e16;
+      font-weight:700;
+      font-size:1rem;
+      cursor:pointer;
+    }
+
+    button:active{transform:scale(.97);}
+
+    input,select{
+      width:100%;
+      padding:12px;
+      border-radius:12px;
+      border:1px solid #1f2937;
+      background:#020617;
+      color:var(--text);
+      margin-bottom:12px;
+    }
+
+    .row{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:10px;
+    }
+
+    .balance{
+      display:flex;
+      justify-content:space-between;
+      background:#020617;
+      padding:12px;
+      border-radius:14px;
+      margin-bottom:12px;
+    }
+
+    .tx{
+      background:#020617;
+      padding:12px;
+      border-radius:14px;
+      margin-bottom:10px;
+      font-size:.85rem;
+    }
+
+    .logo{
+      font-weight:800;
+      background:linear-gradient(135deg,#22c55e,#4ade80);
+      -webkit-background-clip:text;
+      color:transparent;
+    }
+  </style>
+</head>
+<body>
+
+<!-- SPLASH -->
+<section id="page1" class="page active">
+  <div class="card" style="text-align:center;">
+    <h1 class="logo">SwiftSend</h1>
+    <p>Fast • Simple • Secure</p>
+    <p style="margin-top:40px;">Tap anywhere to continue</p>
+  </div>
+</section>
+
+<!-- TRANSFER -->
+<section id="page2" class="page">
+  <div class="card">
+    <h2>Money Transfer</h2>
+
+    <div class="balance">
+      <div>Balance</div>
+      <strong id="balanceDisplay"></strong>
+    </div>
+
+    <input type="number" id="amount" placeholder="Amount" />
+
+    <div class="row">
+      <select id="fromCurrency"></select>
+      <select id="toCurrency"></select>
+    </div>
+
+    <button onclick="sendMoney()">Send Money</button>
+  </div>
+</section>
+
+<!-- SUMMARY -->
+<section id="page3" class="page">
+  <div class="card">
+    <h2>Transaction Summary</h2>
+    <div id="transactions"></div>
+    <button onclick="goTo(2)">Back</button>
+  </div>
+</section>
+
+<script>
+  // ROUTER
+  function goTo(n){
+    document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+    document.getElementById('page'+n).classList.add('active');
+  }
+
+  document.getElementById('page1').addEventListener('click',()=>goTo(2));
+
+  // DATA
+  let rates = {};
+  let balance = JSON.parse(localStorage.getItem('balance')) ?? 1000;
+  let history = JSON.parse(localStorage.getItem('history')) ?? [];
+
+  const balanceDisplay = document.getElementById('balanceDisplay');
+
+  function updateBalance(){
+    balanceDisplay.textContent = balance.toFixed(2) + ' USD';
+    localStorage.setItem('balance', balance);
+  }
+
+  // REAL-TIME EXCHANGE RATES (NO API KEY)
+  async function fetchRates(){
+    try{
+      const res = await fetch('https://api.frankfurter.app/latest?from=USD');
+      const data = await res.json();
+      rates = { USD: 1, ...data.rates };
+      populateCurrencies();
+    }catch(e){
+      alert('Unable to load exchange rates');
+      console.error(e);
+    }
+  }
+
+  function populateCurrencies(){
+    fromCurrency.innerHTML = '';
+    toCurrency.innerHTML = '';
+
+    Object.keys(rates).forEach(c=>{
+      fromCurrency.innerHTML += `<option value="${c}">${c}</option>`;
+      toCurrency.innerHTML += `<option value="${c}">${c}</option>`;
+    });
+
+    toCurrency.value = 'EUR';
+  }
+
+  function sendMoney(){
+    const amt = Number(amount.value);
+    const from = fromCurrency.value;
+    const to = toCurrency.value;
+
+    if(!amt || amt <= 0) return alert('Enter a valid amount');
+
+    const usdValue = amt / rates[from];
+    if(usdValue > balance) return alert('Insufficient balance');
+
+    const converted = usdValue * rates[to];
+    balance -= usdValue;
+
+    history.unshift({
+      amount: amt,
+      from,
+      to,
+      received: converted.toFixed(2),
+      time: new Date().toLocaleString()
+    });
+
+    localStorage.setItem('history', JSON.stringify(history));
+    updateBalance();
+    renderHistory();
+    goTo(3);
+  }
+
+  function renderHistory(){
+    transactions.innerHTML = '';
+    history.forEach(h=>{
+      transactions.innerHTML += `
+        <div class="tx">
+          ${h.amount} ${h.from} → ${h.received} ${h.to}<br>
+          <span style="color:var(--muted);">${h.time}</span>
+        </div>`;
+    });
+  }
+
+  // INIT
+  fetchRates();
+  updateBalance();
+  renderHistory();
+</script>
+
+</body>
+</html>
